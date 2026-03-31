@@ -1,0 +1,838 @@
+{
+  "name": "Website Audit Automation (Live)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "website-audit",
+        "options": {}
+      },
+      "id": "f35bc2d2-4996-4d5c-bf03-31e12e8ff62d",
+      "name": "Gravity Forms Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "website-audit",
+      "notes": "Gravity Forms posts here on every form submit.\nExpected fields: first_name, website_url, mobile_number.\nWebhook URL: https://n8n.praxio.com.au/webhook/website-audit"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gtmetrix.com/api/2.0/tests",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/vnd.api+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ data: { type: 'test', attributes: { url: $json.website_url, location: '2', browser: '3', report: 'lighthouse', retention: '1' } } }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "81fefdf4-4ba2-453b-8fb9-4ba51b8af70c",
+      "name": "Start GTmetrix Test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        0
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "KxRBKfJ7q0Ihbtwh",
+          "name": "GTmetrix API"
+        }
+      },
+      "notes": "Uses the GTmetrix API credential (HTTP Basic Auth). Credential is already configured in n8n."
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "id": "96de43bc-95ab-4dc7-8f1c-66a2ad394a11",
+      "name": "Wait 15 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        0
+      ],
+      "webhookId": "9875c230-66a1-40e7-95be-8745f8fa69e3"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://gtmetrix.com/api/2.0/tests/' + $('Start GTmetrix Test').item.json.data.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6fa0cfcf-9e1b-4523-ae31-88604692888c",
+      "name": "Poll GTmetrix Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        736,
+        0
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "KxRBKfJ7q0Ihbtwh",
+          "name": "GTmetrix API"
+        }
+      },
+      "notes": "Same GTmetrix API credential as Start node."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "test-complete",
+              "leftValue": "={{ $json.data.attributes.state }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2c0b2737-b59d-4a2a-8c48-5fece7947cda",
+      "name": "Test Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "a90335c7-4021-4b4b-b1cf-0e38eb2ccea0",
+      "name": "Wait and Retry",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        208
+      ],
+      "webhookId": "e7e0f0c6-ab34-4c98-90e2-121573755a61"
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhook = $('Validate Input').item.json;\nconst gt = $('Poll GTmetrix Status').item.json.data.attributes;\n\nreturn [{\n  json: {\n    first_name: webhook.first_name || 'there',\n    website_url: webhook.website_url || '',\n    mobile_number: webhook.mobile_number || '',\n    email: webhook.email || '',\n    gtmetrix_grade: gt.gtmetrix_grade || 'N/A',\n    performance_score: gt.performance_score || 0,\n    structure_score: gt.structure_score || 0,\n    lcp: gt.lcp || 0,\n    tbt: gt.tbt || 0,\n    tbt_seconds: ((gt.tbt || 0) / 1000).toFixed(2),\n    cls: gt.cls || 0,\n    fcp: gt.fcp || 0,\n    si: gt.si || 0,\n    tti: gt.tti || 0,\n    onload_time: gt.onload_time || 0,\n    fully_loaded_time: gt.fully_loaded_time || 0,\n    ttfb: gt.ttfb || 0,\n    page_bytes: gt.page_bytes || 0,\n    page_elements: gt.page_elements || 0,\n    report_url: gt.report_url || ''\n  }\n}];"
+      },
+      "id": "e76a351d-5502-42cf-9a3f-d5655cbff48e",
+      "name": "Extract Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "notes": "Combines webhook lead data with GTmetrix results.\n\nNOTE: Gravity Forms field IDs (1.3, 2, 3) may need\nadjusting. Check the webhook payload in the execution\nlog to find your actual field names."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "string",
+        "body": "={{ $json.requestBody }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "176236a1-64db-4183-a04c-31275cdb98a9",
+      "name": "Claude: Generate Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5qLGsDOT9f7zA1rZ",
+          "name": "Anthropic API"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Extract Claude's JSON from the Anthropic API response\nconst raw = $json.content[0].text;\n\n// 2. Strip any accidental markdown fences\nconst cleaned = raw.replace(/```json\\s*/g, '').replace(/```\\s*/g, '').trim();\n\n// 3. Parse it\nlet report;\ntry {\n  report = JSON.parse(cleaned);\n} catch (e) {\n  return [{ json: { _parseError: e.message, _rawResponse: raw } }];\n}\n\n// 4. Carry forward fields from Extract Metrics (needed for GHL, Netlify, etc.)\nconst metrics = $('Extract Metrics').item.json;\nreport.first_name = metrics.first_name;\nreport.website_url = metrics.website_url;\nreport.mobile_number = metrics.mobile_number;\n\n// 5. Add report date\nconst now = new Date();\nconst months = ['January','February','March','April','May','June','July','August','September','October','November','December'];\nreport.report_date = now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear();\nreport.report_year = String(now.getFullYear());\n\n// 6. TBT safety net \u2014 if Claude forgot to convert ms to seconds\nif (report.TBT_VALUE && parseFloat(report.TBT_VALUE) > 10) {\n  report.TBT_VALUE = (parseFloat(report.TBT_VALUE) / 1000).toFixed(2);\n}\n\nreturn [{ json: report }];"
+      },
+      "id": "ac68aa5f-0f68-4362-bd4d-533608001201",
+      "name": "Parse Report JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst data = $json;\n\n// \u2500\u2500 REPORT SLUG \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nconst hash = crypto.createHash('sha256')\n  .update((data.website_url || '') + (data.first_name || '') + Date.now().toString())\n  .digest('hex')\n  .slice(0, 8);\n\nconst safeDomain = (data.website_url || 'site')\n  .replace(/^https?:\\/\\//, '')\n  .replace(/^www\\./, '')\n  .replace(/\\/.*$/, '')\n  .replace(/[^a-z0-9]/gi, '')\n  .toLowerCase()\n  .slice(0, 20);\n\nconst reportSlug = safeDomain + '-' + hash;\n\n// \u2500\u2500 DERIVED VALUES \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\n// Badge colours from status strings\nfunction badgeColours(status) {\n  switch (status) {\n    case 'critical':   return { bg: 'var(--red-bg)',   color: '#991b1b' };\n    case 'needs-work': return { bg: 'var(--amber-bg)', color: '#92400e' };\n    case 'good':\n    default:           return { bg: 'var(--green-bg)', color: '#166534' };\n  }\n}\n\nfunction statusLabel(status) {\n  switch (status) {\n    case 'critical':   return 'Critical';\n    case 'needs-work': return 'Needs Work';\n    case 'good':       return 'Good \u2713';\n    default:           return status || 'Good \u2713';\n  }\n}\n\nfunction gaugeStroke(status) {\n  switch (status) {\n    case 'critical':   return '#ef4444';\n    case 'needs-work': return '#f59e0b';\n    case 'good':\n    default:           return '#22c55e';\n  }\n}\n\n// SVG arc: M 10 50 A 40 40 0 0 1 90 50 \u2192 arc length \u2248 125.66\nconst ARC = 125.66;\n\nfunction gaugeDash(value, maxVal) {\n  var ratio = Math.min(Math.max(value, 0), maxVal) / maxVal;\n  var filled = Math.round(ratio * ARC);\n  return filled + ' ' + Math.round(ARC - filled);\n}\n\n// Parse numeric values from Claude's output\nconst lcpNum = parseFloat(data.LCP_VALUE) || 0;\nconst tbtNum = parseFloat(data.TBT_VALUE) || 0;\nconst clsNum = parseFloat(data.CLS_VALUE) || 0;\n\nconst lcpBadge = badgeColours(data.LCP_STATUS);\nconst tbtBadge = badgeColours(data.TBT_STATUS);\nconst clsBadge = badgeColours(data.CLS_STATUS);\n\nconst lcpDash = gaugeDash(lcpNum, 6);\nconst tbtDash = gaugeDash(tbtNum, 1.2);\nconst clsDash = gaugeDash(clsNum, 0.5);\n\nconst lcpStroke = gaugeStroke(data.LCP_STATUS);\nconst tbtStroke = gaugeStroke(data.TBT_STATUS);\nconst clsStroke = gaugeStroke(data.CLS_STATUS);\n\n// TTI = LCP + TBT\nconst ttiSeconds = (lcpNum + tbtNum).toFixed(1);\nconst ttiSliderInt = Math.round(parseFloat(ttiSeconds) * 10);\n\n// Display values\nconst lcpDisplay = lcpNum.toFixed(1);\nconst tbtDisplay = tbtNum.toFixed(2);\nconst clsDisplay = clsNum.toFixed(2);\nconst lcpStatusDisplay = statusLabel(data.LCP_STATUS);\nconst tbtStatusDisplay = statusLabel(data.TBT_STATUS);\nconst clsStatusDisplay = statusLabel(data.CLS_STATUS);\n\n// Projected values (strip trailing 's')\nconst projLcp = (data.PROJECTED_LCP || '1.8').replace(/s$/i, '');\nconst projTbt = (data.PROJECTED_TBT || '0.15').replace(/s$/i, '');\nconst projGrade = data.PROJECTED_GRADE || 'B+';\n\n// Client info\nconst clientName = data.BUSINESS_NAME || data.website_url || 'your website';\nconst clientUrl = data.website_url || '';\nconst reportDate = data.report_date || '';\nconst reportYear = data.report_year || String(new Date().getFullYear());\n\n// \u2500\u2500 ASSEMBLE FIX LIST HTML \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nconst chevronSvg = '<svg class=\"fix-chevron\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\"><path d=\"M4 6L8 10L12 6\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>';\n\nlet fixListHtml = '';\n\nfor (let i = 1; i <= (data.FIX_COUNT || 4); i++) {\n  const raw = data['FIX_' + i + '_HTML'];\n  if (!raw || raw.trim() === '') continue;\n\n  // If Claude already output full accordion markup, use as-is\n  if (raw.includes('fix-item') && raw.includes('fix-trigger')) {\n    fixListHtml += raw;\n    continue;\n  }\n\n  // Parse the simpler fix-card format from Claude\n  const titleMatch = raw.match(/<h4>([\\s\\S]*?)<\\/h4>/);\n  const conseqMatch = raw.match(/<p class=\"fix-consequence\">([\\s\\S]*?)<\\/p>/);\n  const causeMatch = raw.match(/<p class=\"fix-cause\">([\\s\\S]*?)<\\/p>/);\n  const badgeMatch = raw.match(/<span class=\"fix-badge fix-badge--(.*?)\">([\\s\\S]*?)<\\/span>/);\n\n  const title = titleMatch ? titleMatch[1].trim() : 'Issue ' + i;\n  const consequence = conseqMatch ? conseqMatch[1].trim() : '';\n  const cause = causeMatch ? causeMatch[1].trim() : '';\n  const badgeType = badgeMatch ? badgeMatch[1].trim() : 'praxio';\n  const badgeText = badgeMatch ? badgeMatch[2].trim() : 'We fix this';\n\n  const ownClass = badgeType === 'help' ? 'own-advise' : badgeType === 'platform' ? 'own-platform' : 'own-fix';\n\n  fixListHtml += '<div class=\"fix-item\" id=\"fix-' + i + '\">'\n    + '<button class=\"fix-trigger\" onclick=\"toggleFix(\\'fix-' + i + '\\')\" aria-expanded=\"false\">'\n    + '<div class=\"fix-trigger-left\">'\n    + '<div class=\"fix-num\">' + i + '</div>'\n    + '<div class=\"fix-trigger-text\">'\n    + '<span class=\"fix-title\">' + title + '</span>'\n    + '<span class=\"fix-hint\">Tap to see the impact and fix</span>'\n    + '</div></div>'\n    + '<div class=\"fix-trigger-right\">'\n    + '<span class=\"ownership-badge ' + ownClass + '\">' + badgeText + '</span>'\n    + chevronSvg\n    + '</div></button>'\n    + '<div class=\"fix-detail\"><div class=\"fix-detail-inner\">'\n    + '<div class=\"fix-consequence\">' + consequence + '</div>'\n    + '<div class=\"fix-action-block\">'\n    + '<div class=\"fix-action-label\">The fix</div>'\n    + '<div class=\"fix-action\">' + cause + '</div>'\n    + '</div></div></div></div>';\n}\n\n// \u2500\u2500 ASSEMBLE OBSERVATION CARD HTML \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nconst accordChevron = '<svg class=\"accord-chevron\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\"><path d=\"M4 6L8 10L12 6\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>';\n\nconst tagClassMap = {\n  'above-the-fold': 'accord-tag-hero',\n  'trust-signal': 'accord-tag-trust',\n  'copywriting': 'accord-tag-copy'\n};\n\nfunction buildObsCard(num, title, tag, contentHtml, headlineText, headlineRationale) {\n  const tagClass = tagClassMap[tag] || 'accord-tag-hero';\n\n  let headlineBlock = '';\n  if (headlineText && headlineText.trim() !== '') {\n    headlineBlock = '<div class=\"accord-headline-example\">'\n      + '<div class=\"accord-headline-label\">Your new headline</div>'\n      + '<div class=\"accord-headline-text\">' + headlineText + '</div>'\n      + '<div class=\"accord-headline-why\">' + (headlineRationale || '') + '</div>'\n      + '</div>';\n  }\n\n  return '<div class=\"accord-item\" id=\"acc-' + num + '\">'\n    + '<button class=\"accord-trigger\" onclick=\"toggleAccord(\\'acc-' + num + '\\')\" aria-expanded=\"false\">'\n    + '<div class=\"accord-left\">'\n    + '<span class=\"accord-num\">0' + num + '</span>'\n    + '<span class=\"accord-title\">' + title + '</span>'\n    + '</div>'\n    + '<div class=\"accord-right\">'\n    + '<span class=\"accord-tag ' + tagClass + '\">' + title + '</span>'\n    + accordChevron\n    + '</div></button>'\n    + '<div class=\"accord-body\"><div class=\"accord-content\">'\n    + '<div class=\"accord-text\">' + contentHtml + '</div>'\n    + headlineBlock\n    + '<div class=\"accord-opportunity\">'\n    + '<span class=\"accord-opp-label\">Opportunity</span>'\n    + contentHtml\n    + '</div>'\n    + '</div></div></div>';\n}\n\nlet obsCard1, obsCard2, obsCard3;\n\nif (data.OBS_CARD_1_HTML && data.OBS_CARD_1_HTML.includes('accord-item')) {\n  obsCard1 = data.OBS_CARD_1_HTML;\n} else {\n  obsCard1 = buildObsCard(1, data.OBS_CARD_1_TITLE || 'Above the Fold', data.OBS_CARD_1_TAG || 'above-the-fold', data.OBS_CARD_1_HTML || '');\n}\n\nif (data.OBS_CARD_2_HTML && data.OBS_CARD_2_HTML.includes('accord-item')) {\n  obsCard2 = data.OBS_CARD_2_HTML;\n} else {\n  obsCard2 = buildObsCard(2, data.OBS_CARD_2_TITLE || 'Trust Signal', data.OBS_CARD_2_TAG || 'trust-signal', data.OBS_CARD_2_HTML || '');\n}\n\nif (data.OBS_CARD_3_HTML && data.OBS_CARD_3_HTML.includes('accord-item')) {\n  obsCard3 = data.OBS_CARD_3_HTML;\n} else {\n  obsCard3 = buildObsCard(3, data.OBS_CARD_3_TITLE || 'Copywriting', data.OBS_CARD_3_TAG || 'copywriting', data.OBS_CARD_3_HTML || '', data.OBS_CARD_3_HEADLINE || '', data.OBS_CARD_3_HEADLINE_RATIONALE || '');\n}\n\nconst obsSectionTitle = data.OBS_SECTION_TITLE || 'Three quick wins for your homepage.';\n\n// \u2500\u2500 REPLACEMENT MAP \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nconst r = {\n  '{{CLIENT_NAME}}': clientName,\n  '{{CLIENT_URL}}': clientUrl,\n  '{{REPORT_DATE}}': reportDate,\n  '{{REPORT_YEAR}}': reportYear,\n  '{{GRADE}}': data.GRADE || 'D',\n  '{{GRADE_SUMMARY_HTML}}': data.GRADE_SUMMARY_HTML || '',\n  '{{LCP_VALUE}}': lcpDisplay,\n  '{{LCP_STATUS}}': lcpStatusDisplay,\n  '{{LCP_BADGE_BG}}': lcpBadge.bg,\n  '{{LCP_BADGE_COLOR}}': lcpBadge.color,\n  '{{LCP_EXPLAIN}}': data.LCP_EXPLAIN || '',\n  '{{LCP_DASH}}': lcpDash,\n  '{{LCP_STROKE}}': lcpStroke,\n  '{{TBT_VALUE}}': tbtDisplay,\n  '{{TBT_STATUS}}': tbtStatusDisplay,\n  '{{TBT_BADGE_BG}}': tbtBadge.bg,\n  '{{TBT_BADGE_COLOR}}': tbtBadge.color,\n  '{{TBT_EXPLAIN}}': data.TBT_EXPLAIN || '',\n  '{{TBT_DASH}}': tbtDash,\n  '{{TBT_STROKE}}': tbtStroke,\n  '{{CLS_VALUE}}': clsDisplay,\n  '{{CLS_STATUS}}': clsStatusDisplay,\n  '{{CLS_BADGE_BG}}': clsBadge.bg,\n  '{{CLS_BADGE_COLOR}}': clsBadge.color,\n  '{{CLS_EXPLAIN}}': data.CLS_EXPLAIN || '',\n  '{{CLS_DASH}}': clsDash,\n  '{{CLS_STROKE}}': clsStroke,\n  '{{VITALS_CALLOUT_HTML}}': data.VITALS_CALLOUT_HTML || '',\n  '{{TTI_DISPLAY}}': ttiSeconds + 's',\n  '{{TTI_SLIDER_INT}}': String(ttiSliderInt),\n  '{{FIX_LIST_HTML}}': fixListHtml,\n  '{{OBS_SECTION_TITLE}}': obsSectionTitle,\n  '{{OBS_CARD_1_HTML}}': obsCard1,\n  '{{OBS_CARD_2_HTML}}': obsCard2,\n  '{{OBS_CARD_3_HTML}}': obsCard3,\n  '{{PROJECTED_LCP}}': projLcp,\n  '{{PROJECTED_TBT}}': projTbt,\n  '{{PROJECTED_SUMMARY_HTML}}': data.PROJECTED_SUMMARY_HTML || ''\n};\n\n// \u2500\u2500 HTML TEMPLATE \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n// The full Praxio report template with all placeholders.\n// Placeholders use {{KEY}} format \u2014 replaced below.\n\nconst template = `<!DOCTYPE html>\n<html lang=\"en-AU\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <meta name=\"color-scheme\" content=\"light\">\n  <title>Website Performance Report: {{CLIENT_NAME}}</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link href=\"https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap\" rel=\"stylesheet\">\n  <style>\n    :root {\n      --navy:      #002237;\n      --cyan:      #00BEED;\n      --indigo:    #1B1B44;\n      --mid:       #475569;\n      --light:     #64748b;\n      --bg:        #f1f5f9;\n      --white:     #ffffff;\n      --border:    #e2e8f0;\n      --red:       #ef4444;\n      --red-bg:    #fef2f2;\n      --amber:     #f59e0b;\n      --amber-bg:  #fffbeb;\n      --green:     #22c55e;\n      --green-bg:  #f0fdf4;\n      --font:      'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;\n      --mono:      'DM Mono', monospace;\n    }\n    * { margin: 0; padding: 0; box-sizing: border-box; }\n    body { font-family: var(--font); background: var(--bg); color: var(--navy); line-height: 1.6; -webkit-font-smoothing: antialiased; }\n    .wrapper { max-width: 660px; margin: 0 auto; background: var(--white); }\n    .hero { background: linear-gradient(150deg, var(--navy) 0%, var(--indigo) 100%); padding: 48px 40px 44px; position: relative; overflow: hidden; }\n    .hero::before { content: ''; position: absolute; top: -60px; right: -60px; width: 260px; height: 260px; background: radial-gradient(circle, rgba(0,190,237,0.12) 0%, transparent 70%); pointer-events: none; }\n    .brand-row { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }\n    .brand-mark { width: 32px; height: 32px; flex-shrink: 0; }\n    .brand-name { font-size: 12px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: rgba(255,255,255,0.85); }\n    .hero-label { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--cyan); margin-bottom: 12px; }\n    .hero-title { font-size: 30px; font-weight: 700; color: #fff; line-height: 1.18; margin-bottom: 10px; max-width: 460px; }\n    .hero-url { font-family: var(--mono); font-size: 13px; color: rgba(255,255,255,0.38); }\n    .section { padding: 40px 40px 0; }\n    .section-label { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--cyan); margin-bottom: 6px; }\n    .section-title { font-size: 20px; font-weight: 700; color: var(--navy); line-height: 1.2; margin-bottom: 20px; }\n    .section-body { font-size: 14px; color: var(--mid); line-height: 1.7; margin-bottom: 24px; }\n    .divider { height: 1px; background: var(--border); }\n    .grade-section { background: var(--bg); padding: 32px 40px; }\n    .widgets-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }\n    .grade-widget { flex: 0 0 114px; background: var(--navy); border-radius: 12px; padding: 20px 14px; text-align: center; transition: background 0.35s ease; }\n    .grade-widget-label { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.38); margin-bottom: 10px; }\n    .grade-letter { font-family: var(--mono); font-size: 56px; font-weight: 800; line-height: 1; color: var(--red); transition: color 0.35s ease; }\n    .grade-note { font-size: 9px; color: rgba(255,255,255,0.28); margin-top: 6px; }\n    .metric-widget { flex: 1; min-width: 128px; background: var(--white); border-radius: 12px; padding: 20px 14px; text-align: center; border: 1px solid var(--border); transition: background 0.35s ease, border-color 0.35s ease; }\n    .metric-widget-label { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--light); margin-bottom: 10px; }\n    .metric-number { font-family: var(--mono); font-size: 30px; font-weight: 800; color: var(--navy); line-height: 1; transition: color 0.3s ease; }\n    .metric-unit { font-size: 13px; font-weight: 400; color: var(--light); }\n    .metric-badge { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 20px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; transition: color 0.3s ease, opacity 0.3s ease; }\n    .badge-red { background: var(--red-bg); color: #991b1b; }\n    .badge-amber { background: var(--amber-bg); color: #92400e; }\n    .badge-green { background: var(--green-bg); color: #166534; }\n    .grade-summary { padding: 15px 18px; background: var(--white); border-radius: 10px; border-left: 3px solid var(--cyan); transition: border-color 0.35s ease, background 0.35s ease; }\n    .grade-summary p { font-size: 14px; color: var(--mid); line-height: 1.7; }\n    .grade-summary strong { color: var(--navy); }\n    .grade-summary.flipped { border-left-color: var(--green); background: var(--green-bg); }\n    .grade-widget.flipped { background: #166534; }\n    .grade-widget.flipped .grade-letter { color: #86efac; }\n    .grade-widget.flipped .grade-widget-label, .grade-widget.flipped .grade-note { color: rgba(255,255,255,0.55); }\n    .metric-widget.flipped { background: var(--green-bg); border-color: #86efac; }\n    .widget-val { display: inline; transition: opacity 0.2s ease; }\n    .gauge-toggle-wrap { display: flex; justify-content: center; margin-bottom: 20px; }\n    .gauge-toggle-btn { display: inline-flex; align-items: center; gap: 10px; background: var(--bg); border: 1.5px solid var(--border); border-radius: 30px; padding: 8px 16px; cursor: pointer; font-family: var(--font); -webkit-tap-highlight-color: transparent; min-height: 44px; transition: border-color 0.2s ease; }\n    .gauge-toggle-btn:hover { border-color: var(--cyan); }\n    .gauge-toggle-state { font-size: 12px; font-weight: 600; color: var(--navy); transition: color 0.25s ease; white-space: nowrap; }\n    .gauge-toggle-switch { width: 36px; height: 20px; background: var(--border); border-radius: 10px; position: relative; transition: background 0.25s ease; flex-shrink: 0; }\n    .gauge-toggle-btn.is-google .gauge-toggle-switch { background: var(--green); }\n    .gauge-toggle-knob { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--white); box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: left 0.25s ease; }\n    .gauge-toggle-btn.is-google .gauge-toggle-knob { left: 19px; }\n    .gauge-card { transition: background 0.3s ease, border-color 0.3s ease; }\n    .gauge-fill { transition: stroke 0.4s ease, stroke-dasharray 0.5s ease; }\n    .gauge-value { transition: fill 0.3s ease; }\n    .gauges-grid { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }\n    .gauge-card { flex: 1; min-width: 160px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 22px 16px 18px; text-align: center; }\n    .gauge-svg { display: block; margin: 0 auto 10px; overflow: visible; }\n    .gauge-track { fill: none; stroke: var(--bg); stroke-width: 8; stroke-linecap: round; }\n    .gauge-fill { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke-dasharray 0.6s ease; }\n    .gauge-fill-red { stroke: var(--red); }\n    .gauge-fill-amber { stroke: var(--amber); }\n    .gauge-fill-green { stroke: var(--green); }\n    .gauge-value { font-family: var(--mono); font-size: 15px; font-weight: 700; fill: var(--navy); }\n    .gauge-sub { font-size: 10px; fill: var(--light); }\n    .gauge-metric-name { font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 4px; }\n    .gauge-status-pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }\n    .gauge-explain { font-size: 12px; color: var(--mid); line-height: 1.55; }\n    .vitals-callout { background: var(--bg); border-radius: 10px; padding: 16px 18px; margin-top: 4px; }\n    .vitals-callout p { font-size: 14px; color: var(--mid); line-height: 1.7; }\n    .vitals-callout strong { color: var(--navy); }\n    .fix-list { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 28px; }\n    .fix-item { border-bottom: 1px solid var(--border); background: var(--white); transition: background 0.2s ease; }\n    .fix-item:last-child { border-bottom: none; }\n    .fix-item.is-open { background: #fafcff; }\n    .fix-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; background: transparent; border: none; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; min-height: 62px; }\n    .fix-trigger-left { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }\n    .fix-trigger-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }\n    .fix-trigger-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }\n    .fix-num { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--navy); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--white); transition: background 0.25s ease, color 0.25s ease; }\n    .fix-item.is-open .fix-num { background: var(--cyan); color: var(--navy); }\n    .fix-title { font-size: 14px; font-weight: 700; color: var(--navy); line-height: 1.3; }\n    .fix-hint { font-size: 11px; color: var(--light); transition: opacity 0.2s ease; }\n    .fix-item.is-open .fix-hint { opacity: 0; height: 0; overflow: hidden; }\n    .fix-chevron { color: var(--light); flex-shrink: 0; transition: transform 0.3s ease, color 0.2s ease; }\n    .fix-item.is-open .fix-chevron { transform: rotate(180deg); color: var(--cyan); }\n    .fix-detail { max-height: 0; overflow: hidden; transition: max-height 0.4s ease; }\n    .fix-item.is-open .fix-detail { max-height: 500px; }\n    .fix-detail-inner { padding: 0 18px 18px 64px; }\n    .fix-consequence { font-size: 13px; color: var(--mid); line-height: 1.65; margin-bottom: 12px; }\n    .fix-action-block { background: #f0fbff; border: 1px solid rgba(0,190,237,0.2); border-left: 3px solid var(--cyan); border-radius: 8px; padding: 12px 14px; }\n    .fix-action-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--cyan); margin-bottom: 4px; }\n    .fix-action { font-size: 13px; color: var(--mid); line-height: 1.6; }\n    .fix-action strong { color: var(--navy); font-weight: 600; }\n    .ownership-badge { display: inline-block; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }\n    .own-fix { background: #e0f2fe; color: #0369a1; }\n    .own-advise { background: var(--amber-bg); color: #92400e; }\n    .own-platform { background: var(--bg); color: var(--light); border: 1px solid var(--border); }\n    .accord-list { display: flex; flex-direction: column; gap: 0; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }\n    .accord-item { border-bottom: 1px solid var(--border); }\n    .accord-item:last-child { border-bottom: none; }\n    .accord-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; background: var(--white); border: none; cursor: pointer; text-align: left; transition: background 0.2s ease; -webkit-tap-highlight-color: transparent; min-height: 56px; }\n    .accord-trigger:hover { background: var(--bg); }\n    .accord-item.is-open .accord-trigger { background: var(--bg); }\n    .accord-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }\n    .accord-num { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--light); letter-spacing: 1px; flex-shrink: 0; }\n    .accord-title { font-size: 14px; font-weight: 700; color: var(--navy); line-height: 1.3; }\n    .accord-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }\n    .accord-tag { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 3px 9px; border-radius: 20px; background: #e6f8fd; color: #0369a1; white-space: nowrap; }\n    .accord-tag-hero { background: #ede9fe; color: #5b21b6; }\n    .accord-tag-trust { background: var(--amber-bg); color: #92400e; }\n    .accord-tag-copy { background: var(--green-bg); color: #166534; }\n    .accord-chevron { color: var(--light); flex-shrink: 0; transition: transform 0.3s ease; }\n    .accord-item.is-open .accord-chevron { transform: rotate(180deg); }\n    .accord-body { max-height: 0; overflow: hidden; transition: max-height 0.4s ease; }\n    .accord-item.is-open .accord-body { max-height: 600px; }\n    .accord-content { padding: 0 20px 20px; }\n    .accord-text { font-size: 13px; color: var(--mid); line-height: 1.7; margin-bottom: 12px; }\n    .accord-opportunity { padding: 12px 14px; background: var(--white); border-radius: 8px; border-left: 3px solid var(--cyan); font-size: 13px; color: var(--mid); line-height: 1.65; margin-top: 12px; }\n    .accord-opp-label { display: block; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--cyan); margin-bottom: 5px; }\n    .accord-headline-example { background: var(--navy); border-radius: 10px; padding: 18px 18px 16px; margin: 12px 0; }\n    .accord-headline-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: var(--cyan); margin-bottom: 10px; }\n    .accord-headline-text { font-size: 16px; font-weight: 700; color: #ffffff; line-height: 1.35; margin-bottom: 12px; }\n    .accord-headline-why { font-size: 12px; color: rgba(255,255,255,0.55); line-height: 1.65; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px; }\n    .accord-headline-why strong { color: rgba(255,255,255,0.85); }\n    .obs-footnote { font-size: 12px; color: var(--light); line-height: 1.65; padding: 12px 16px; background: var(--bg); border-radius: 8px; border-left: 3px solid var(--border); margin-bottom: 40px; }\n    .praxio-section { background: var(--navy); padding: 40px 40px; margin-top: 40px; }\n    .praxio-section .section-label { color: var(--cyan); }\n    .praxio-section .section-title { color: #fff; }\n    .praxio-body { font-size: 14px; color: rgba(255,255,255,0.58); line-height: 1.75; margin-bottom: 30px; }\n    .concern-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 28px; }\n    .concern-card { background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 18px 16px; cursor: pointer; position: relative; overflow: hidden; transition: border-color 0.25s ease, background 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease; opacity: 0; transform: translateY(18px); -webkit-tap-highlight-color: transparent; }\n    .concern-card.card-visible { opacity: 1; transform: translateY(0); transition: opacity 0.5s ease, transform 0.5s ease, border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease; }\n    .concern-card:nth-child(1).card-visible { transition-delay: 0s; }\n    .concern-card:nth-child(2).card-visible { transition-delay: 0.1s; }\n    .concern-card:nth-child(3).card-visible { transition-delay: 0.2s; }\n    .concern-card:nth-child(4).card-visible { transition-delay: 0.3s; }\n    .concern-card:hover { border-color: rgba(0,190,237,0.4); background: rgba(255,255,255,0.09); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.25); }\n    .concern-card.is-selected { border-color: var(--cyan); background: rgba(0,190,237,0.1); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(0,190,237,0.2); }\n    .concern-card.is-selected::after { content: '\\\\2713'; position: absolute; top: 12px; right: 12px; width: 20px; height: 20px; border-radius: 50%; background: var(--cyan); color: var(--navy); font-size: 11px; font-weight: 800; display: block; line-height: 20px; text-align: center; }\n    .concern-emoji { font-size: 22px; margin-bottom: 8px; line-height: 1; }\n    .concern-title { font-size: 13px; font-weight: 700; color: #ffffff; line-height: 1.4; margin-bottom: 6px; }\n    .concern-body { font-size: 12px; color: rgba(255,255,255,0.55); line-height: 1.6; margin-bottom: 8px; }\n    .concern-select-hint { font-size: 10px; font-weight: 600; color: rgba(0,190,237,0.5); letter-spacing: 0.5px; text-transform: uppercase; transition: color 0.2s ease; }\n    .concern-card:hover .concern-select-hint, .concern-card.is-selected .concern-select-hint { color: var(--cyan); }\n    .praxio-divider { height: 1px; background: rgba(255,255,255,0.1); margin: 28px 0; }\n    .dr-close { text-align: center; padding: 0 0 28px; }\n    .dr-close-badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--cyan); background: rgba(0,190,237,0.1); border: 1px solid rgba(0,190,237,0.25); border-radius: 20px; padding: 5px 14px; margin-bottom: 18px; }\n    .dr-close-headline { font-size: 22px; font-weight: 700; color: #ffffff; line-height: 1.3; margin-bottom: 12px; transition: opacity 0.2s ease, transform 0.2s ease; }\n    .dr-close-headline.is-updating { opacity: 0; transform: translateY(4px); }\n    .dr-close-body { font-size: 14px; color: rgba(255,255,255,0.5); line-height: 1.7; transition: opacity 0.2s ease; }\n    .dr-close-body.is-updating { opacity: 0; }\n    @keyframes ctaPulse { 0% { box-shadow: 0 0 0 0 rgba(0,190,237,0.5); } 60% { box-shadow: 0 0 0 12px rgba(0,190,237,0); } 100% { box-shadow: 0 0 0 0 rgba(0,190,237,0); } }\n    .cta-btn.pulse { animation: ctaPulse 0.7s ease forwards; }\n    .cta-wrap { text-align: center; }\n    .cta-btn { display: inline-block; background: var(--cyan); color: var(--navy); font-family: var(--font); font-size: 12px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; text-decoration: none; padding: 15px 36px; border-radius: 4px; margin-bottom: 10px; }\n    .cta-sub { font-size: 11px; color: rgba(255,255,255,0.28); }\n    .slider-section { padding: 32px 40px; background: var(--bg); border-top: 1px solid var(--border); }\n    .slider-header { margin-bottom: 20px; }\n    .slider-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--cyan); margin-bottom: 6px; }\n    .slider-title { font-size: 17px; font-weight: 700; color: var(--navy); line-height: 1.3; margin-bottom: 4px; }\n    .slider-subtitle { font-size: 12px; color: var(--light); }\n    .slider-output-row { display: flex; gap: 10px; margin-bottom: 24px; }\n    .slider-output-card { flex: 1; background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px; text-align: center; transition: border-color 0.3s ease; }\n    .slider-output-card.active-bad { border-color: var(--red); background: var(--red-bg); }\n    .slider-output-card.active-warn { border-color: var(--amber); background: var(--amber-bg); }\n    .slider-output-card.active-good { border-color: var(--green); background: var(--green-bg); }\n    .soc-label { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--light); margin-bottom: 6px; }\n    .soc-value { font-family: var(--mono); font-size: 22px; font-weight: 800; color: var(--navy); line-height: 1; transition: color 0.3s ease; }\n    .soc-sub { font-size: 10px; color: var(--light); margin-top: 3px; }\n    .conv-bar-wrap { margin-bottom: 16px; }\n    .conv-bar-labels { display: flex; justify-content: space-between; margin-bottom: 5px; }\n    .conv-bar-label { font-size: 10px; color: var(--light); }\n    .conv-bar-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }\n    .conv-bar-fill { height: 100%; background: linear-gradient(90deg, var(--green), var(--amber), var(--red)); border-radius: 4px; width: 0%; transition: width 0.4s ease; }\n    .slider-consequence { font-size: 13px; color: var(--mid); line-height: 1.6; padding: 12px 14px; background: var(--white); border-radius: 8px; border-left: 3px solid var(--border); margin-bottom: 20px; transition: border-color 0.3s ease; min-height: 58px; }\n    .slider-consequence strong { color: var(--navy); }\n    .slider-track-wrap { position: relative; padding-bottom: 28px; margin-bottom: 4px; }\n    .speed-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--green) 0%, var(--amber) 45%, var(--red) 100%); outline: none; cursor: pointer; }\n    .speed-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--navy); border: 3px solid var(--white); box-shadow: 0 2px 8px rgba(0,0,0,0.25); cursor: grab; transition: transform 0.15s ease; }\n    .speed-slider:active::-webkit-slider-thumb { transform: scale(1.2); cursor: grabbing; }\n    .speed-slider::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--navy); border: 3px solid var(--white); box-shadow: 0 2px 8px rgba(0,0,0,0.25); cursor: grab; }\n    .slider-stops { display: flex; justify-content: space-between; position: absolute; bottom: 0; left: 0; right: 0; }\n    .slider-stop { text-align: center; font-family: var(--mono); font-size: 9px; color: var(--light); line-height: 1.2; }\n    .slider-stop.stop-current { color: var(--amber); font-weight: 700; }\n    .slider-stop-tick { width: 1px; height: 5px; background: var(--border); margin: 0 auto 3px; }\n    .slider-stop.stop-current .slider-stop-tick { background: var(--amber); }\n    .slider-benchmark { font-size: 10px; color: var(--light); text-align: center; margin-top: 4px; }\n    .slider-benchmark span { color: var(--navy); font-weight: 600; }\n    .progress-bar { position: fixed; top: 0; left: 0; width: 0%; height: 3px; background: var(--cyan); z-index: 9999; transition: width 0.1s linear; }\n    .toggle-btn-wrap { text-align: center; margin-top: 20px; }\n    .toggle-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--white); border: 1.5px solid var(--border); border-radius: 6px; padding: 10px 18px; font-family: var(--font); font-size: 12px; font-weight: 700; color: var(--navy); letter-spacing: 0.04em; cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease; -webkit-tap-highlight-color: transparent; min-height: 44px; }\n    .toggle-btn:hover { border-color: var(--cyan); color: var(--cyan); }\n    .toggle-btn.is-after { background: var(--green-bg); border-color: var(--green); color: #166534; }\n    .toggle-btn-icon { font-size: 14px; transition: transform 0.3s ease; }\n    .toggle-btn.is-after .toggle-btn-icon { transform: rotate(180deg); }\n    .footer { padding: 28px 40px 36px; border-top: 1px solid var(--border); text-align: center; }\n    .footer-mark { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; }\n    .footer-mark-label { font-size: 11px; font-weight: 700; letter-spacing: 3.5px; text-transform: uppercase; color: var(--navy); }\n    .footer-links { font-size: 12px; color: var(--light); margin-bottom: 6px; }\n    .footer-links a { color: var(--light); text-decoration: underline; }\n    .footer-copy { font-size: 11px; color: #94a3b8; }\n    @media (max-width: 600px) {\n      .hero { padding: 28px 20px 28px; }\n      .hero-title { font-size: 22px; max-width: 100%; }\n      .hero-url { font-size: 11px; }\n      .grade-section { padding: 24px 20px; }\n      .section { padding: 28px 20px 0; }\n      .praxio-section { padding: 28px 20px; }\n      .footer { padding: 24px 20px 28px; }\n      .slider-section { padding: 24px 20px; }\n      .section-title { font-size: 18px; }\n      .praxio-section .section-title { font-size: 18px; }\n      .section-body { font-size: 13px; }\n      .praxio-body { font-size: 13px; }\n      .widgets-row { gap: 10px; }\n      .grade-widget { flex: 0 0 100%; }\n      .metric-widget { flex: 1 1 calc(50% - 5px); min-width: 0; }\n      .metric-number { font-size: 26px; }\n      .gauge-toggle-btn { padding: 8px 12px; gap: 8px; }\n      .gauge-toggle-state { font-size: 11px; white-space: nowrap; }\n      .gauges-grid { gap: 10px; }\n      .gauge-card { flex: 1 1 calc(50% - 5px); min-width: 0; padding: 14px 8px 12px; }\n      .gauge-svg { width: 80px; height: 48px; }\n      .gauge-metric-name { font-size: 11px; }\n      .gauge-explain { font-size: 11px; }\n      .slider-title { font-size: 15px; }\n      .slider-output-row { gap: 6px; }\n      .slider-output-card { padding: 10px 8px; }\n      .soc-label { font-size: 8px; letter-spacing: 1px; }\n      .soc-value { font-size: 16px; }\n      .soc-sub { font-size: 9px; }\n      .slider-stop { font-size: 8px; }\n      .slider-consequence { font-size: 12px; }\n      .accord-tag { display: none; }\n      .accord-title { font-size: 13px; }\n      .accord-trigger { min-height: 52px; }\n      .fix-trigger { padding: 14px 16px; min-height: 56px; }\n      .fix-detail-inner { padding: 0 16px 16px 60px; }\n      .fix-title { font-size: 13px; }\n      .fix-consequence { font-size: 12px; }\n      .fix-action { font-size: 12px; }\n      .ownership-badge { font-size: 8px; padding: 3px 8px; display: none; }\n      .vitals-callout { padding: 14px 16px; }\n      .vitals-callout p { font-size: 13px; }\n      .concern-grid { grid-template-columns: 1fr; }\n      .dr-close-headline { font-size: 18px; }\n      .dr-close-body { font-size: 13px; }\n      .cta-btn { width: 100%; padding: 15px 20px; font-size: 12px; box-sizing: border-box; }\n    }\n    @media (max-width: 380px) {\n      .hero-title { font-size: 19px; }\n      .metric-widget { flex: 0 0 100%; }\n      .gauge-card { flex: 0 0 100%; }\n      .soc-value { font-size: 14px; }\n      .gauge-toggle-state { font-size: 10px; }\n      .gauge-toggle-switch { width: 30px; }\n      .accord-title { font-size: 12px; }\n      .cta-btn { font-size: 11px; letter-spacing: 0.5px; }\n    }\n  </style>\n</head>\n<body>\n<div class=\"wrapper\">\n  <div class=\"hero\">\n    <div class=\"brand-row\">\n      <svg class=\"brand-mark\" viewBox=\"0 0 117 117\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n        <path d=\"M58.5312 0H117V29.2578C117 45.3426 103.83 58.5156 87.75 58.5156H117V117H87.75C71.6695 117 58.5 103.827 58.5 87.7422V117H0V87.7422C0 71.6574 13.1695 58.4844 29.25 58.4844H0V0H29.25C45.393 0 58.5312 13.173 58.5312 29.2578V0Z\" fill=\"#EBECF1\"/>\n      </svg>\n      <span class=\"brand-name\">Praxio</span>\n    </div>\n    <div class=\"hero-label\">Website Performance Report</div>\n    <div class=\"hero-title\">Your site is keeping visitors waiting. Here is what Google sees.</div>\n    <div class=\"hero-url\">{{CLIENT_URL}} &nbsp;\u00b7&nbsp; {{REPORT_DATE}}</div>\n  </div>\n  <div class=\"grade-section\">\n    <div class=\"section-label\">Your Results</div>\n    <div class=\"section-title\">The scorecard.</div>\n    <div class=\"widgets-row\">\n      <div class=\"grade-widget\" id=\"w-grade\">\n        <div class=\"grade-widget-label\">Overall Grade</div>\n        <div class=\"grade-letter\" id=\"w-grade-val\">{{GRADE}}</div>\n        <div class=\"grade-note\" id=\"w-grade-note\">out of A+</div>\n      </div>\n      <div class=\"metric-widget\" id=\"w-lcp\">\n        <div class=\"metric-widget-label\">Content Loads In</div>\n        <div class=\"metric-number\"><span class=\"widget-val\" id=\"w-lcp-val\">{{LCP_VALUE}}</span><span class=\"metric-unit\">s</span></div>\n        <div class=\"metric-badge\" id=\"w-lcp-badge\" style=\"background:{{LCP_BADGE_BG}};color:{{LCP_BADGE_COLOR}};\">{{LCP_STATUS}}</div>\n      </div>\n      <div class=\"metric-widget\" id=\"w-tbt\">\n        <div class=\"metric-widget-label\">Page Frozen For</div>\n        <div class=\"metric-number\"><span class=\"widget-val\" id=\"w-tbt-val\">{{TBT_VALUE}}</span><span class=\"metric-unit\">s</span></div>\n        <div class=\"metric-badge\" id=\"w-tbt-badge\" style=\"background:{{TBT_BADGE_BG}};color:{{TBT_BADGE_COLOR}};\">{{TBT_STATUS}}</div>\n      </div>\n    </div>\n    <div class=\"grade-summary\" id=\"grade-summary\">\n      <p id=\"grade-summary-text\">{{GRADE_SUMMARY_HTML}}</p>\n    </div>\n    <div class=\"toggle-btn-wrap\">\n      <button class=\"toggle-btn\" id=\"toggle-btn\" aria-pressed=\"false\">\n        <span class=\"toggle-btn-icon\">\u2726</span>\n        <span class=\"toggle-btn-label\">See projected scores after fixes</span>\n      </button>\n    </div>\n  </div>\n  <div class=\"slider-section\">\n    <div class=\"slider-header\">\n      <div class=\"slider-eyebrow\">Interactive</div>\n      <div class=\"slider-title\">What does load time actually cost you?</div>\n      <div class=\"slider-subtitle\">Drag the slider to see how page speed affects conversions. Based on published research benchmarks.</div>\n    </div>\n    <div class=\"slider-output-row\">\n      <div class=\"slider-output-card\" id=\"card-speed\">\n        <div class=\"soc-label\">Load Time</div>\n        <div class=\"soc-value\" id=\"out-speed\">{{TTI_DISPLAY}}</div>\n        <div class=\"soc-sub\">time to interactive</div>\n      </div>\n      <div class=\"slider-output-card\" id=\"card-loss\">\n        <div class=\"soc-label\">Conversion Loss</div>\n        <div class=\"soc-value\" id=\"out-loss\">13%</div>\n        <div class=\"soc-sub\">vs. a 1s page</div>\n      </div>\n      <div class=\"slider-output-card\" id=\"card-bounce\">\n        <div class=\"soc-label\">Mobile Bounce Risk</div>\n        <div class=\"soc-value\" id=\"out-bounce\">Med</div>\n        <div class=\"soc-sub\">at this speed</div>\n      </div>\n    </div>\n    <div class=\"conv-bar-wrap\">\n      <div class=\"conv-bar-labels\">\n        <span class=\"conv-bar-label\">Full conversion potential</span>\n        <span class=\"conv-bar-label\">Severe loss</span>\n      </div>\n      <div class=\"conv-bar-track\">\n        <div class=\"conv-bar-fill\" id=\"conv-bar\"></div>\n      </div>\n    </div>\n    <div class=\"slider-consequence\" id=\"slider-msg\">At <strong>{{TTI_DISPLAY}}</strong>, your visitors are waiting.</div>\n    <div class=\"slider-track-wrap\">\n      <input type=\"range\" class=\"speed-slider\" id=\"speed-slider\" min=\"10\" max=\"80\" value=\"{{TTI_SLIDER_INT}}\" step=\"1\" aria-label=\"Page load time in seconds\">\n      <div class=\"slider-stops\">\n        <div class=\"slider-stop\"><div class=\"slider-stop-tick\"></div>1s<br>Ideal</div>\n        <div class=\"slider-stop\"><div class=\"slider-stop-tick\"></div>2s</div>\n        <div class=\"slider-stop stop-current\" id=\"stop-current\"><div class=\"slider-stop-tick\"></div>{{TTI_DISPLAY}}<br>You</div>\n        <div class=\"slider-stop\"><div class=\"slider-stop-tick\"></div>4s</div>\n        <div class=\"slider-stop\"><div class=\"slider-stop-tick\"></div>6s</div>\n        <div class=\"slider-stop\"><div class=\"slider-stop-tick\"></div>8s</div>\n      </div>\n    </div>\n    <div class=\"slider-benchmark\">Source: <span>Portent (2019)</span> and <span>Google/Deloitte (2020)</span>. Every 1-second delay reduces conversions by approximately 7%.</div>\n  </div>\n  <div class=\"section\">\n    <div class=\"section-label\">Section 1</div>\n    <div class=\"section-title\">How Google scores your site.</div>\n    <p class=\"section-body\">Google officially measures three things when deciding where your site ranks.</p>\n    <div class=\"gauge-toggle-wrap\">\n      <button class=\"gauge-toggle-btn\" id=\"gauge-toggle-btn\" aria-pressed=\"false\" onclick=\"toggleGauges()\">\n        <span class=\"gauge-toggle-state\" id=\"gauge-toggle-label\">Your current scores</span>\n        <span class=\"gauge-toggle-switch\"><span class=\"gauge-toggle-knob\" id=\"gauge-toggle-knob\"></span></span>\n        <span class=\"gauge-toggle-state\" id=\"gauge-toggle-label-right\" style=\"color:rgba(0,0,0,0.35);\">Google's targets</span>\n      </button>\n    </div>\n    <div class=\"gauges-grid\">\n      <div class=\"gauge-card\" id=\"gc-lcp\">\n        <svg class=\"gauge-svg\" width=\"100\" height=\"58\" viewBox=\"0 0 100 58\">\n          <path d=\"M 10 50 A 40 40 0 0 1 90 50\" class=\"gauge-track\"/>\n          <path d=\"M 10 50 A 40 40 0 0 1 90 50\" class=\"gauge-fill\" id=\"gf-lcp\" stroke-dasharray=\"{{LCP_DASH}}\" stroke-dashoffset=\"0\"/>\n          <text x=\"50\" y=\"46\" text-anchor=\"middle\" class=\"gauge-value\" id=\"gv-lcp\">{{LCP_VALUE}}s</text>\n          <text x=\"50\" y=\"57\" text-anchor=\"middle\" class=\"gauge-sub\">LCP</text>\n        </svg>\n        <div class=\"gauge-metric-name\">Content Speed</div>\n        <div class=\"gauge-status-pill\" id=\"gp-lcp\" style=\"background:{{LCP_BADGE_BG}};color:{{LCP_BADGE_COLOR}};\">{{LCP_STATUS}}</div>\n        <div class=\"gauge-explain\" id=\"ge-lcp\">{{LCP_EXPLAIN}}</div>\n      </div>\n      <div class=\"gauge-card\" id=\"gc-tbt\">\n        <svg class=\"gauge-svg\" width=\"100\" height=\"58\" viewBox=\"0 0 100 58\">\n          <path d=\"M 10 50 A 40 40 0 0 1 90 50\" class=\"gauge-track\"/>\n          <path d=\"M 10 50 A 40 40 0 0 1 90 50\" class=\"gauge-fill\" id=\"gf-tbt\" stroke-dasharray=\"{{TBT_DASH}}\" stroke-dashoffset=\"0\"/>\n          <text x=\"50\" y=\"46\" text-anchor=\"middle\" class=\"gauge-value\" id=\"gv-tbt\">{{TBT_VALUE}}s</text>\n          <text x=\"50\" y=\"57\" text-anchor=\"middle\" class=\"gauge-sub\">TBT</text>\n        </svg>\n        <div class=\"gauge-metric-name\">Page Freeze Time</div>\n        <div class=\"gauge-status-pill\" id=\"gp-tbt\" style=\"background:{{TBT_BADGE_BG}};color:{{TBT_BADGE_COLOR}};\">{{TBT_STATUS}}</div>\n        <div class=\"gauge-explain\" id=\"ge-tbt\">{{TBT_EXPLAIN}}</div>\n      </div>\n      <div class=\"gauge-card\" id=\"gc-cls\">\n        <svg class=\"gauge-svg\" width=\"100\" height=\"58\" viewBox=\"0 0 100 58\">\n          <path d=\"M 10 50 A 40 40 0 0 1 90 50\" class=\"gauge-track\"/>\n          <path d=\"M 10 50 A 40 40 0 0 1 90 50\" class=\"gauge-fill\" id=\"gf-cls\" stroke-dasharray=\"{{CLS_DASH}}\" stroke-dashoffset=\"0\"/>\n          <text x=\"50\" y=\"46\" text-anchor=\"middle\" class=\"gauge-value\" id=\"gv-cls\">{{CLS_VALUE}}</text>\n          <text x=\"50\" y=\"57\" text-anchor=\"middle\" class=\"gauge-sub\">CLS</text>\n        </svg>\n        <div class=\"gauge-metric-name\">Layout Stability</div>\n        <div class=\"gauge-status-pill\" id=\"gp-cls\" style=\"background:{{CLS_BADGE_BG}};color:{{CLS_BADGE_COLOR}};\">{{CLS_STATUS}}</div>\n        <div class=\"gauge-explain\" id=\"ge-cls\">{{CLS_EXPLAIN}}</div>\n      </div>\n    </div>\n    <div class=\"vitals-callout\">\n      <p>{{VITALS_CALLOUT_HTML}}</p>\n    </div>\n  </div>\n  <div class=\"divider\" style=\"margin-top: 40px;\"></div>\n  <div class=\"section\">\n    <div class=\"section-label\">Section 2</div>\n    <div class=\"section-title\">What to fix first.</div>\n    <div class=\"fix-list\">\n      {{FIX_LIST_HTML}}\n    </div>\n  </div>\n  <div class=\"divider\"></div>\n  <div class=\"section\">\n    <div class=\"section-label\">Section 3</div>\n    <div class=\"section-title\">{{OBS_SECTION_TITLE}}</div>\n    <p class=\"section-body\">Speed fixes get visitors to your page. These three observations are about what happens next. Tap each one to read the detail.</p>\n    <div class=\"accord-list\">\n      {{OBS_CARD_1_HTML}}\n      {{OBS_CARD_2_HTML}}\n      {{OBS_CARD_3_HTML}}\n    </div>\n    <div class=\"obs-footnote\">These are observations from reviewing the homepage as a first-time visitor. They complement the speed fixes, not replace them. A faster page gets people there. A clearer page keeps them.</div>\n  </div>\n  <div class=\"divider\"></div>\n  <div class=\"praxio-section\">\n    <div class=\"section-label\">Section 4</div>\n    <div class=\"section-title\">Most websites are not broken. They are just not working hard enough.</div>\n    <p class=\"praxio-body\">You have just seen what is slowing your site down. But speed is one layer. The bigger question is whether your website is actually built to grow your business, or just to exist. That is a harder question, and it is the one worth 15 minutes of your time.</p>\n    <div class=\"concern-grid\" id=\"concern-grid\">\n      <div class=\"concern-card\" data-key=\"access\" onclick=\"selectConcern(this)\" data-headline=\"Let us find out who actually controls your site.\" data-body=\"In 15 minutes we can map out what you own, what someone else holds, and what your options are. No surprises later.\">\n        <div class=\"concern-emoji\">\ud83d\udd11</div>\n        <div class=\"concern-title\">You are not sure who owns or controls your site</div>\n        <div class=\"concern-body\">If your web person left tomorrow, would you still have access? We help you understand what you own, what you do not, and what that means for your options going forward.</div>\n        <div class=\"concern-select-hint\">Tap if this sounds familiar</div>\n      </div>\n      <div class=\"concern-card\" data-key=\"value\" onclick=\"selectConcern(this)\" data-headline=\"Let us show you what your site is actually doing for your spend.\" data-body=\"In 15 minutes we will give you a plain-language read on whether your website is working for or against your marketing. No jargon, just clarity.\">\n        <div class=\"concern-emoji\">\ud83d\udcb8</div>\n        <div class=\"concern-title\">You are not sure you are getting value from what you spend</div>\n        <div class=\"concern-body\">Most business owners have no way to measure whether their site is helping or hurting their marketing spend. We give you a clear picture, in plain language, before any work begins.</div>\n        <div class=\"concern-select-hint\">Tap if this sounds familiar</div>\n      </div>\n      <div class=\"concern-card\" data-key=\"rebuild\" onclick=\"selectConcern(this)\" data-headline=\"Let us tell you honestly: fix it or rebuild it.\" data-body=\"In 15 minutes we will assess your current platform and tell you which path makes sense for your business, and what each option would realistically cost.\">\n        <div class=\"concern-emoji\">\ud83c\udfd7\ufe0f</div>\n        <div class=\"concern-title\">You wonder if a rebuild is worth it or just a big expense</div>\n        <div class=\"concern-body\">Sometimes fixes are the right answer. Sometimes the platform itself is the problem. We will tell you honestly which situation you are in, and what each path would realistically cost.</div>\n        <div class=\"concern-select-hint\">Tap if this sounds familiar</div>\n      </div>\n      <div class=\"concern-card\" data-key=\"landing\" onclick=\"selectConcern(this)\" data-headline=\"Let us scope the landing pages your campaigns actually need.\" data-body=\"In 15 minutes we will map out which campaigns need dedicated pages, what they should say, and what it would take to build them properly.\">\n        <div class=\"concern-emoji\">\ud83d\udce3</div>\n        <div class=\"concern-title\">Your ads send traffic to a homepage that was never built to convert it</div>\n        <div class=\"concern-body\">Every campaign that lands on your homepage is losing leads it should not lose. Dedicated landing pages fix that. We scope what you need and what it would take to build it properly.</div>\n        <div class=\"concern-select-hint\">Tap if this sounds familiar</div>\n      </div>\n    </div>\n    <div class=\"praxio-divider\"></div>\n    <div class=\"dr-close\">\n      <div class=\"dr-close-badge\">Backed by pointdot &nbsp;\u00b7&nbsp; 20-person performance marketing team</div>\n      <h3 class=\"dr-close-headline\" id=\"cta-headline\">One 15-minute call.<br>A clear picture of what your site actually needs.</h3>\n      <p class=\"dr-close-body\" id=\"cta-body\">No pitch deck. No jargon. No obligation.<br>Just honest answers about what is worth doing and what is not.</p>\n    </div>\n    <div class=\"cta-wrap\">\n      <a href=\"https://link.pdwise.com.au/widget/booking/huOcbKfS20zYCrhWjjZH\" class=\"cta-btn\" id=\"cta-main-btn\">\u25b8 Book Your Free 15-Minute Scoping Call</a>\n      <div class=\"cta-sub\">Web &nbsp;\u00b7&nbsp; Paid Media &nbsp;\u00b7&nbsp; Conversion Strategy &nbsp;\u00b7&nbsp; All under one roof.</div>\n    </div>\n  </div>\n  <div class=\"divider\" style=\"margin: 0 40px;\"></div>\n  <div class=\"footer\">\n    <div class=\"footer-mark\">\n      <svg width=\"24\" height=\"24\" viewBox=\"0 0 117 117\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" style=\"opacity:0.55;\">\n        <path d=\"M58.5312 0H117V29.2578C117 45.3426 103.83 58.5156 87.75 58.5156H117V117H87.75C71.6695 117 58.5 103.827 58.5 87.7422V117H0V87.7422C0 71.6574 13.1695 58.4844 29.25 58.4844H0V0H29.25C45.393 0 58.5312 13.173 58.5312 29.2578V0Z\" fill=\"#002237\"/>\n      </svg>\n      <span class=\"footer-mark-label\">Praxio</span>\n    </div>\n    <div class=\"footer-links\">\n      <a href=\"https://praxio.com.au\">praxio.com.au</a> &nbsp;\u00b7&nbsp; <a href=\"mailto:hello@praxio.com.au\">hello@praxio.com.au</a>\n    </div>\n    <div class=\"footer-copy\">\u00a9 {{REPORT_YEAR}} Praxio. Confidential report prepared for {{CLIENT_NAME}}.</div>\n  </div>\n</div>\n<div class=\"progress-bar\" id=\"progress-bar\"></div>\n<script>\n(function(){var bar=document.getElementById('progress-bar');window.addEventListener('scroll',function(){var s=window.scrollY||document.documentElement.scrollTop;var d=document.documentElement.scrollHeight-window.innerHeight;bar.style.width=Math.min(d>0?(s/d)*100:0,100)+'%';},{passive:true});})();\n(function(){var cards=document.querySelectorAll('.concern-card');if('IntersectionObserver' in window){var io=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){entry.target.classList.add('card-visible');io.unobserve(entry.target);}});},{threshold:0.15});cards.forEach(function(card){io.observe(card);});}else{cards.forEach(function(c){c.classList.add('card-visible');});}\nvar defaultHeadline='One 15-minute call.<br>A clear picture of what your site actually needs.';var defaultBody='No pitch deck. No jargon. No obligation.<br>Just honest answers about what is worth doing and what is not.';var multiCopy={headline:'You have got more than one thing worth unpacking.',body:'In 15 minutes we cover all of it. One conversation, honest answers, a clear path forward.'};\nwindow.selectConcern=function(card){var nowSelected=!card.classList.contains('is-selected');card.classList.toggle('is-selected',nowSelected);var hint=card.querySelector('.concern-select-hint');if(hint)hint.textContent=nowSelected?'On the agenda \u2713':'Tap if this sounds familiar';var selected=document.querySelectorAll('.concern-card.is-selected');var headline=document.getElementById('cta-headline');var body=document.getElementById('cta-body');var btn=document.getElementById('cta-main-btn');var newH,newB;if(selected.length===0){newH=defaultHeadline;newB=defaultBody;}else if(selected.length===1){newH=selected[0].dataset.headline;newB=selected[0].dataset.body;}else{newH=multiCopy.headline;newB=multiCopy.body;}headline.classList.add('is-updating');body.classList.add('is-updating');setTimeout(function(){headline.innerHTML=newH;body.innerHTML=newB;headline.classList.remove('is-updating');body.classList.remove('is-updating');},200);if(nowSelected){btn.classList.remove('pulse');void btn.offsetWidth;btn.classList.add('pulse');setTimeout(function(){btn.classList.remove('pulse');},800);if(window.innerWidth<=600&&selected.length>=2){setTimeout(function(){btn.scrollIntoView({behavior:'smooth',block:'center'});},350);}}};})();\n(function(){window.toggleGauges=function(){var btn=document.getElementById('gauge-toggle-btn');var isGoogle=btn.classList.toggle('is-google');var labelL=document.getElementById('gauge-toggle-label');var labelR=document.getElementById('gauge-toggle-label-right');labelL.style.color=isGoogle?'rgba(0,0,0,0.35)':'';labelR.style.color=isGoogle?'':'rgba(0,0,0,0.35)';var states={current:{lcp:{dash:'{{LCP_DASH}}',stroke:'{{LCP_STROKE}}',val:'{{LCP_VALUE}}s',pill:'{{LCP_STATUS}}',pillBg:'{{LCP_BADGE_BG}}',pillCol:'{{LCP_BADGE_COLOR}}',explain:'{{LCP_EXPLAIN}}'},tbt:{dash:'{{TBT_DASH}}',stroke:'{{TBT_STROKE}}',val:'{{TBT_VALUE}}s',pill:'{{TBT_STATUS}}',pillBg:'{{TBT_BADGE_BG}}',pillCol:'{{TBT_BADGE_COLOR}}',explain:'{{TBT_EXPLAIN}}'},cls:{dash:'8 118',stroke:'#22c55e',val:'{{CLS_VALUE}}',pill:'{{CLS_STATUS}}',pillBg:'{{CLS_BADGE_BG}}',pillCol:'{{CLS_BADGE_COLOR}}',explain:'{{CLS_EXPLAIN}}'},callout:'{{VITALS_CALLOUT_HTML}}'},google:{lcp:{dash:'22 104',stroke:'#22c55e',val:'<1.2s',pill:'Target',pillBg:'var(--green-bg)',pillCol:'#166534',explain:'Google considers pages loading in under 1.2 seconds to offer a good experience. This is an achievable target with the fixes in this report.'},tbt:{dash:'19 107',stroke:'#22c55e',val:'<0.20s',pill:'Target',pillBg:'var(--green-bg)',pillCol:'#166534',explain:'Under 0.20s means the page responds almost immediately after it appears. Visitors can tap, scroll, and book without any noticeable freeze.'},cls:{dash:'8 118',stroke:'#22c55e',val:'0',pill:'Target \u2713',pillBg:'var(--green-bg)',pillCol:'#166534',explain:'You already meet this target. Nothing to change here.'},callout:'These are the scores Google uses to rank your site and the thresholds Praxio targets. <strong>All three are achievable with the fixes in this report.</strong>'}};var s=isGoogle?states.google:states.current;function applyGauge(id,d){var f=document.getElementById('gf-'+id);var v=document.getElementById('gv-'+id);var p=document.getElementById('gp-'+id);var e=document.getElementById('ge-'+id);f.setAttribute('stroke-dasharray',d.dash);f.style.stroke=d.stroke;v.textContent=d.val;p.textContent=d.pill;p.style.background=d.pillBg;p.style.color=d.pillCol;e.textContent=d.explain;}applyGauge('lcp',s.lcp);applyGauge('tbt',s.tbt);applyGauge('cls',s.cls);var callout=document.querySelector('.vitals-callout p');if(callout)callout.innerHTML=s.callout;};})();\n(function(){var btn=document.getElementById('toggle-btn');var btnLabel=btn.querySelector('.toggle-btn-label');var wGrade=document.getElementById('w-grade');var wGradeVal=document.getElementById('w-grade-val');var wGradeNote=document.getElementById('w-grade-note');var wLcp=document.getElementById('w-lcp');var wLcpVal=document.getElementById('w-lcp-val');var wLcpBadge=document.getElementById('w-lcp-badge');var wTbt=document.getElementById('w-tbt');var wTbtVal=document.getElementById('w-tbt-val');var wTbtBadge=document.getElementById('w-tbt-badge');var summary=document.getElementById('grade-summary');var summaryText=document.getElementById('grade-summary-text');\nvar before={grade:'{{GRADE}}',gradeNote:'out of A+',lcpVal:'{{LCP_VALUE}}',lcpBadgeText:'{{LCP_STATUS}}',lcpBadgeBg:'{{LCP_BADGE_BG}}',lcpBadgeColor:'{{LCP_BADGE_COLOR}}',tbtVal:'{{TBT_VALUE}}',tbtBadgeText:'{{TBT_STATUS}}',tbtBadgeBg:'{{TBT_BADGE_BG}}',tbtBadgeColor:'{{TBT_BADGE_COLOR}}',summaryHtml:'{{GRADE_SUMMARY_HTML}}'};\nvar after={grade:'${projGrade}',gradeNote:'projected target',lcpVal:'{{PROJECTED_LCP}}',lcpBadgeText:'Good',lcpBadgeBg:'var(--green-bg)',lcpBadgeColor:'#166534',tbtVal:'{{PROJECTED_TBT}}',tbtBadgeText:'Good',tbtBadgeBg:'var(--green-bg)',tbtBadgeColor:'#166534',summaryHtml:'{{PROJECTED_SUMMARY_HTML}}'};\nvar isAfter=false;function applyState(state,flipped){wGradeVal.textContent=state.grade;wGradeNote.textContent=state.gradeNote;wGrade.classList.toggle('flipped',flipped);wLcpVal.textContent=state.lcpVal;wLcpBadge.textContent=state.lcpBadgeText;wLcpBadge.style.background=state.lcpBadgeBg;wLcpBadge.style.color=state.lcpBadgeColor;wLcp.classList.toggle('flipped',flipped);wTbtVal.textContent=state.tbtVal;wTbtBadge.textContent=state.tbtBadgeText;wTbtBadge.style.background=state.tbtBadgeBg;wTbtBadge.style.color=state.tbtBadgeColor;wTbt.classList.toggle('flipped',flipped);summaryText.innerHTML=state.summaryHtml;summary.classList.toggle('flipped',flipped);btn.classList.toggle('is-after',flipped);btn.setAttribute('aria-pressed',flipped?'true':'false');btnLabel.textContent=flipped?'Back to current scores':'See projected scores after fixes';}\nbtn.addEventListener('click',function(){isAfter=!isAfter;applyState(isAfter?after:before,isAfter);});})();\nwindow.toggleFix=function(id){var item=document.getElementById(id);var trigger=item.querySelector('.fix-trigger');var isOpen=item.classList.toggle('is-open');trigger.setAttribute('aria-expanded',isOpen?'true':'false');};\nfunction toggleAccord(id){var item=document.getElementById(id);var trigger=item.querySelector('.accord-trigger');var isOpen=item.classList.contains('is-open');document.querySelectorAll('.accord-item').forEach(function(el){el.classList.remove('is-open');el.querySelector('.accord-trigger').setAttribute('aria-expanded','false');});if(!isOpen){item.classList.add('is-open');trigger.setAttribute('aria-expanded','true');}}\n(function(){var slider=document.getElementById('speed-slider');var outSpeed=document.getElementById('out-speed');var outLoss=document.getElementById('out-loss');var outBounce=document.getElementById('out-bounce');var convBar=document.getElementById('conv-bar');var sliderMsg=document.getElementById('slider-msg');var cardSpeed=document.getElementById('card-speed');var cardLoss=document.getElementById('card-loss');var cardBounce=document.getElementById('card-bounce');\nvar stops=[{val:10,label:'1.0s',consequence:'At <strong>1 second</strong>, your page is performing at its full potential. Visitors see your content and can interact with it almost instantly.',bounceRisk:'Low',severity:'good'},{val:20,label:'2.0s',consequence:'At <strong>2 seconds</strong>, roughly <strong>7% of conversions are lost</strong> compared to a 1-second page. Still acceptable by Google\\\\'s standards, but noticeable on slower mobile connections.',bounceRisk:'Low',severity:'good'},{val:25,label:'2.5s',consequence:'At <strong>2.5 seconds</strong>, you are at Google\\\\'s LCP boundary. Around <strong>10% of conversions are lost</strong>. Google starts to factor this into your search ranking at this point.',bounceRisk:'Med',severity:'warn'},{val:30,label:'3.0s',consequence:'At <strong>3 seconds</strong>, Google research shows <strong>53% of mobile visitors have already left</strong>. Every visitor who bounces here is a potential booking that never happened.',bounceRisk:'High',severity:'bad'},{val:40,label:'4.0s',consequence:'At <strong>4 seconds</strong>, approximately <strong>21% of conversions are lost</strong> and the majority of mobile visitors are gone. Your ads are driving traffic to a page that drives them away.',bounceRisk:'High',severity:'bad'},{val:60,label:'6.0s',consequence:'At <strong>6 seconds</strong>, roughly <strong>35% of conversions are lost</strong>. The visitors who do stay are the most patient ones. Most people have already found a competitor.',bounceRisk:'Very High',severity:'bad'},{val:80,label:'8.0s',consequence:'At <strong>8 seconds</strong>, approximately <strong>49% of conversions are lost</strong>. Half of every potential booking, enquiry, or sale is gone before a visitor can take any action at all.',bounceRisk:'Very High',severity:'bad'}];\nfunction getConvLoss(tenths){var seconds=tenths/10;var delay=Math.max(0,seconds-1);var loss=1-Math.pow(0.93,delay);return Math.round(loss*100);}\nfunction getStop(tenths){var nearest=stops[0];var minDiff=Math.abs(tenths-stops[0].val);for(var i=1;i<stops.length;i++){var diff=Math.abs(tenths-stops[i].val);if(diff<minDiff){minDiff=diff;nearest=stops[i];}}return nearest;}\nfunction update(){var tenths=parseInt(slider.value,10);var seconds=(tenths/10).toFixed(1);var loss=getConvLoss(tenths);var stop=getStop(tenths);var severity;if(tenths<=20)severity='good';else if(tenths<=29)severity='warn';else severity='bad';var classMap={good:'active-good',warn:'active-warn',bad:'active-bad'};var cls=classMap[severity];outSpeed.textContent=seconds+'s';outLoss.textContent=loss+'%';outBounce.textContent=stop.bounceRisk;['active-good','active-warn','active-bad'].forEach(function(c){cardSpeed.classList.remove(c);cardLoss.classList.remove(c);cardBounce.classList.remove(c);});cardSpeed.classList.add(cls);cardLoss.classList.add(cls);cardBounce.classList.add(cls);var barPct=Math.min((loss/55)*100,100);convBar.style.width=barPct+'%';sliderMsg.innerHTML=stop.consequence;var borderColors={good:'#22c55e',warn:'#f59e0b',bad:'#ef4444'};sliderMsg.style.borderLeftColor=borderColors[severity];}\nslider.addEventListener('input',update);slider.addEventListener('change',update);update();})();\n</script>\n</body>\n</html>`;\n\n// \u2500\u2500 PERFORM REPLACEMENTS \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nlet html = template;\nfor (const [placeholder, value] of Object.entries(r)) {\n  html = html.split(placeholder).join(value);\n}\n\n// \u2500\u2500 OUTPUT \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\nreturn [{ json: {\n  html: html,\n  reportSlug: reportSlug,\n  filename: reportSlug + '.html',\n  website_url: data.website_url,\n  first_name: data.first_name,\n  mobile_number: data.mobile_number\n}}];"
+      },
+      "id": "4cb574b4-f8c2-4ba7-9d55-b3634c1d5aba",
+      "name": "Build HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        0
+      ],
+      "notes": "TO DO: Paste the full praxio-audit-report-template.html\ninto this code, replacing PRAXIO_HTML_TEMPLATE.\nWrap it in backticks: let html = `...entire template...`;"
+    },
+    {
+      "parameters": {
+        "url": "https://api.netlify.com/api/v1/sites/d6462356-ea40-432c-be85-3d06a80063d3",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "71cbfd67-296e-43bc-92d7-b07c3f1d40fc",
+      "name": "Netlify: Get Current Site",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2528,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "umLoDh6F7ucASqej",
+          "name": "Netlify API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst siteInfo = $json;\nconst htmlReport = $('Build HTML Report').item.json;\nconst reportSlug = htmlReport.reportSlug;\nconst htmlContent = htmlReport.html;\n\n// Use explicit Buffer for consistent byte encoding\nconst contentBuffer = Buffer.from(htmlContent, 'utf8');\nconst newFileSha = crypto.createHash('sha1').update(contentBuffer).digest('hex');\nconst filePath = '/' + reportSlug + '/index.html';\n\nreturn [{\n  json: {\n    site_id: 'd6462356-ea40-432c-be85-3d06a80063d3',\n    current_deploy_id: siteInfo.published_deploy?.id || null,\n    new_file_path: filePath,\n    new_file_sha: newFileSha,\n    html_content: htmlContent,\n    html_content_base64: contentBuffer.toString('base64'),\n    content_byte_length: contentBuffer.length,\n    report_slug: reportSlug,\n    report_url: 'https://audit.praxio.com.au/' + reportSlug + '/',\n    first_name: htmlReport.first_name,\n    website_url: htmlReport.website_url,\n    mobile_number: htmlReport.mobile_number,\n    overall_grade: htmlReport.overall_grade,\n    performance_score: htmlReport.performance_score,\n    fully_loaded_seconds: htmlReport.fully_loaded_seconds\n  }\n}];"
+      },
+      "id": "827b89b8-b728-4057-829e-7c3462982e65",
+      "name": "Prepare Deploy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        0
+      ],
+      "notes": "Computes SHA1 from explicit UTF-8 Buffer. Also stores base64-encoded content for byte-consistent upload."
+    },
+    {
+      "parameters": {
+        "jsCode": "const deploy = $json;\n\nreturn [{\n  json: {\n    report_url: deploy.report_url,\n    report_slug: deploy.report_slug,\n    first_name: deploy.first_name,\n    website_url: deploy.website_url,\n    mobile_number: deploy.mobile_number,\n    overall_grade: deploy.overall_grade,\n    performance_score: deploy.performance_score,\n    fully_loaded_seconds: deploy.fully_loaded_seconds,\n    deploy_id: deploy.deploy_id,\n    upload_status: deploy.upload_status\n  }\n}];"
+      },
+      "id": "781cff6e-0cd4-4e0d-93d9-8298e25ebe7f",
+      "name": "Assemble Report URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ locationId: \"jqH2XqYeXeZ4UdbLjFRj\", pageLimit: 1, filters: [{ field: \"phone\", operator: \"eq\", value: $json.mobile_number }] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6d9287ee-0f2b-407b-a0a9-7e010b61afee",
+      "name": "GHL: Find Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4144,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "EWglFzYKVBZVx73Q",
+          "name": "GoHighLevel API"
+        }
+      },
+      "notes": "GHL v2: Search contact by phone.\nREQUIRED: Replace YOUR_LOCATION_ID with your GHL Location/Sub-account ID.\nFind it in GHL \u2192 Settings \u2192 Business Profile \u2192 Business Info \u2192 Location ID.\nAuth: Bearer token via 'GoHighLevel API' credential."
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $json.contacts[0].id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  tags: ['website-audit'],\n  customFields: [\n    { key: 'contact.audit_report_url', field_value: $('Assemble Report URL').item.json.report_url },\n    { key: 'contact.audit_grade', field_value: $('Assemble Report URL').item.json.overall_grade }\n  ]\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "GHL: Update Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4504,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "EWglFzYKVBZVx73Q",
+          "name": "GoHighLevel API"
+        }
+      },
+      "notes": "GHL v2: Update contact with audit report URL and grade.\nCustom fields use 'key' (contact.audit_report_url) and 'field_value' format."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('GHL: Find Contact').item.json.contacts[0].id + '/notes' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  body: 'Website Audit Report\\nGrade: ' + $('Assemble Report URL').item.json.overall_grade + '\\nPerformance: ' + $('Assemble Report URL').item.json.performance_score + '/100\\nLoad time: ' + $('Assemble Report URL').item.json.fully_loaded_seconds + 's\\nReport: ' + $('Assemble Report URL').item.json.report_url\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6fc17f43-74ae-4477-aa29-487674a9ca72",
+      "name": "GHL: Add Audit Note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4728,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "EWglFzYKVBZVx73Q",
+          "name": "GoHighLevel API"
+        }
+      },
+      "notes": "GHL v2: Add audit summary note to contact."
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Assemble Report URL').item.json;\n\nconsole.log('=== Website Audit Complete ===');\nconsole.log(`Lead: ${data.first_name}`);\nconsole.log(`URL: ${data.website_url}`);\nconsole.log(`Grade: ${data.overall_grade}`);\nconsole.log(`Report: ${data.report_url}`);\nconsole.log('=============================');\n\nreturn [{ json: { status: 'complete', ...data, timestamp: new Date().toISOString() } }];"
+      },
+      "id": "01d91ef0-793f-48ea-b05e-170eda02f7b8",
+      "name": "Log Completion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4952,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Extract Metrics').item.json.website_url }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1408,
+        0
+      ],
+      "id": "397c07fc-92b9-4d20-a5a6-cceb6b9023aa",
+      "name": "Fetch Homepage",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const metrics = $('Extract Metrics').item.json;\nconst homepage = $('Fetch Homepage').item.json;\nconst homepageHtml = (homepage.data || '').substring(0, 15000) || 'FETCH_FAILED';\n\nconst body = {\n  model: 'claude-sonnet-4-20250514',\n  max_tokens: 4096,\n  system: 'You are a CRO-focused website performance analyst for Praxio, a website performance consultancy backed by pointdot (a 20-person performance marketing agency covering web, paid media, and conversion strategy).\\n\\nYou will receive two inputs:\\n1. GTmetrix metrics (extracted fields) for a website audit.\\n2. The raw HTML of the audited homepage (may be empty if fetch failed).\\n\\nYour job: interpret the data and homepage content, then return a single valid JSON object with the fields listed below. Nothing else. No markdown fences. No preamble. Just the JSON object.\\n\\nOUTPUT SCHEMA \u2014 return exactly this structure:\\n\\n{\\n  \"SITE_URL\": \"\",\\n  \"BUSINESS_NAME\": \"\",\\n  \"GRADE\": \"\",\\n  \"GRADE_SUMMARY_HTML\": \"\",\\n  \"LCP_VALUE\": \"\",\\n  \"LCP_STATUS\": \"\",\\n  \"LCP_EXPLAIN\": \"\",\\n  \"TBT_VALUE\": \"\",\\n  \"TBT_STATUS\": \"\",\\n  \"TBT_EXPLAIN\": \"\",\\n  \"CLS_VALUE\": \"\",\\n  \"CLS_STATUS\": \"\",\\n  \"CLS_EXPLAIN\": \"\",\\n  \"VITALS_CALLOUT_HTML\": \"\",\\n  \"FIX_1_HTML\": \"\",\\n  \"FIX_2_HTML\": \"\",\\n  \"FIX_3_HTML\": \"\",\\n  \"FIX_4_HTML\": \"\",\\n  \"FIX_COUNT\": 0,\\n  \"OBS_SECTION_TITLE\": \"\",\\n  \"OBS_CARD_1_TITLE\": \"\",\\n  \"OBS_CARD_1_TAG\": \"\",\\n  \"OBS_CARD_1_HTML\": \"\",\\n  \"OBS_CARD_2_TITLE\": \"\",\\n  \"OBS_CARD_2_TAG\": \"\",\\n  \"OBS_CARD_2_HTML\": \"\",\\n  \"OBS_CARD_3_TITLE\": \"\",\\n  \"OBS_CARD_3_TAG\": \"\",\\n  \"OBS_CARD_3_HTML\": \"\",\\n  \"OBS_CARD_3_HEADLINE\": \"\",\\n  \"OBS_CARD_3_HEADLINE_RATIONALE\": \"\",\\n  \"PROJECTED_LCP\": \"\",\\n  \"PROJECTED_TBT\": \"\",\\n  \"PROJECTED_CLS\": \"\",\\n  \"PROJECTED_GRADE\": \"\",\\n  \"PROJECTED_SUMMARY_HTML\": \"\",\\n  \"SECTION_4_HEADLINE\": \"\",\\n  \"SECTION_4_INTRO_HTML\": \"\",\\n  \"PLATFORM\": \"\",\\n  \"PLATFORM_MODE\": \"\"\\n}\\n\\nFIELD RULES:\\n\\nIDENTIFYING INFO\\n- SITE_URL: The tested URL exactly as provided.\\n- BUSINESS_NAME: Best guess from the homepage HTML (title tag, og:site_name, h1, logo alt text). If homepage HTML is empty, clean up the domain name.\\n- PLATFORM: Detected CMS. Check homepage HTML for wp-content/wp-includes (WordPress), assets.squarespace.com (Squarespace), cdn.shopify.com (Shopify), static.wixstatic.com (Wix), webflow.io (Webflow). If unknown, write \"Unknown\".\\n- PLATFORM_MODE: \"A\" if WordPress, \"B\" for everything else.\\n\\nGRADE\\n- GRADE: Single letter from GTmetrix data (A, B, C, D, E, F).\\n- GRADE_SUMMARY_HTML: 2-3 sentences. Lead with the single biggest conversion problem. Plain English. Max 40 words.\\n\\nCORE WEB VITALS\\nFor each of LCP, TBT, CLS:\\n- *_VALUE: LCP in seconds to 1dp. TBT CRITICAL: input is milliseconds, divide by 1000, round to 2dp. CLS unitless to 2dp.\\n- *_STATUS: \"good\", \"needs-work\", or \"critical\". LCP: good under 2.5s, needs-work 2.5-4s, critical over 4s. TBT (in seconds): good under 0.20, needs-work 0.20-0.60, critical over 0.60. CLS: good under 0.1, needs-work 0.1-0.25, critical over 0.25.\\n- *_EXPLAIN: One sentence. Business language. Max 20 words.\\n\\nVITALS CALLOUT\\n- VITALS_CALLOUT_HTML: Short paragraph. Lead with worst metric. Max 50 words.\\n\\nFIX LIST\\n- FIX_COUNT: 1-4. FIX_1_HTML to FIX_4_HTML. Each uses: <div class=\"fix-card\"><div class=\"fix-number\">N</div><div class=\"fix-content\"><h4>Title</h4><p class=\"fix-consequence\">Consequence</p><p class=\"fix-cause\">Fix description</p><span class=\"fix-badge fix-badge--praxio\">We fix this</span></div></div>\\n- Badge: MODE A (WordPress) = fix-badge--praxio. MODE B = fix-badge--help for platform-dependent. fix-badge--platform for CMS limitations.\\n- Max 4. No Fully Loaded Time. No GTmetrix name. No blame. Australian English. Max 20 words per sentence.\\n\\nHOMEPAGE OBSERVATIONS\\n- OBS_SECTION_TITLE: Default \"Three quick wins for your homepage.\"\\n- Cards 1-3: title, tag, HTML content. One emoji. Max 50 words. Wrap in <p>.\\n- Card 1: Above the Fold (above-the-fold). Card 2: Trust Signal (trust-signal). Card 3: Copywriting (copywriting).\\n- OBS_CARD_3_HEADLINE: New headline for this business. OBS_CARD_3_HEADLINE_RATIONALE: 2-3 sentences.\\n\\nPROJECTED SCORES\\n- Realistic improvements. One grade improvement credible. PROJECTED_SUMMARY_HTML: 2 sentences, max 40 words.\\n\\nSECTION 4\\n- SECTION_4_HEADLINE: Pattern-interrupt. SECTION_4_INTRO_HTML: 2-3 sentences.\\n\\nCOPY RULES: Australian English. No em dashes. No rule-of-three. No superlatives. Grade 6 reading. Max 20 words. No GTmetrix. No guarantees. No blame.\\n\\nReturn ONLY the JSON object.',\n  messages: [\n    {\n      role: 'user',\n      content: 'GTmetrix metrics:\\n\\nURL: ' + metrics.website_url + '\\nName: ' + metrics.first_name + '\\nGrade: ' + metrics.gtmetrix_grade + '\\nPerformance: ' + metrics.performance_score + '\\nLCP (ms): ' + metrics.lcp + '\\nTBT (ms): ' + metrics.tbt + '\\nCLS: ' + metrics.cls + '\\nFCP (ms): ' + metrics.fcp + '\\nTTI (ms): ' + metrics.tti + '\\n\\nTBT is in milliseconds. Divide by 1000.\\n\\nHomepage HTML:\\n\\n' + homepageHtml + '\\n\\nReturn the JSON object.'\n    }\n  ]\n};\n\nreturn [{ json: { requestBody: JSON.stringify(body) } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        0
+      ],
+      "id": "0b84583a-9413-4e82-bfe0-f9e5707e6f16",
+      "name": "Build Claude Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Track retry count using a global static variable\nconst state = $json.data?.attributes?.state || 'unknown';\n\n// Check for error states from GTmetrix\nif (state === 'error') {\n  throw new Error('GTmetrix test failed with error state. The URL may be unreachable or invalid.');\n}\n\n// Get retry count (passed through from previous iteration, or default to 0)\nconst retryCount = ($input.first().json._retryCount || 0) + 1;\nconst MAX_RETRIES = 12;\n\nif (retryCount > MAX_RETRIES) {\n  throw new Error('GTmetrix test did not complete after ' + MAX_RETRIES + ' retries (~2 minutes). Aborting workflow.');\n}\n\n// Pass through all data plus retry count\nreturn [{ json: { ...$json, _retryCount: retryCount } }];"
+      },
+      "id": "a1b2c3d4-retry-check-node-0001",
+      "name": "Check Retry Limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate webhook input before proceeding\nconst data = $json;\nconst body = data.body || data;\nconst url = body.website_url || body['4'] || data.website_url || data['4'] || '';\nconst name = body.first_name || body['1'] || data.first_name || data['1'] || '';\nconst phone = body.mobile_number || body['3'] || data.mobile_number || data['3'] || '';\nconst email = body.email || body['2'] || data.email || data['2'] || '';\n\n// Validate URL\nif (!url || (!url.startsWith('http://') && !url.startsWith('https://') && !url.includes('.'))) {\n  throw new Error('Invalid or missing website URL: ' + JSON.stringify(url));\n}\n\n// Normalise URL \u2014 add https:// if missing\nlet normalisedUrl = url;\nif (!normalisedUrl.startsWith('http://') && !normalisedUrl.startsWith('https://')) {\n  normalisedUrl = 'https://' + normalisedUrl;\n}\n\nreturn [{\n  json: {\n    first_name: name || 'there',\n    website_url: normalisedUrl,\n    mobile_number: phone,\n    email: email\n  }\n}];"
+      },
+      "id": "a1b2c3d4-validate-input-0002",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        136,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deploy to Netlify - consolidated node\n// Uses Node.js https module directly for byte-consistent SHA1 + upload\nconst https = require('https');\nconst prep = $json;\n\n// IMPORTANT: Set your Netlify API token here or use $env.NETLIFY_API_TOKEN\nconst apiToken = process.env.NETLIFY_API_TOKEN || $env?.NETLIFY_API_TOKEN || 'YOUR_NETLIFY_TOKEN_HERE';\n\nfunction httpsRequest(options, body) {\n  return new Promise((resolve, reject) => {\n    const req = https.request(options, (res) => {\n      let chunks = [];\n      res.on('data', chunk => chunks.push(chunk));\n      res.on('end', () => {\n        const raw = Buffer.concat(chunks).toString('utf8');\n        try {\n          resolve({ status: res.statusCode, data: JSON.parse(raw) });\n        } catch {\n          resolve({ status: res.statusCode, data: raw });\n        }\n      });\n    });\n    req.on('error', reject);\n    if (body) req.write(body);\n    req.end();\n  });\n}\n\n// Step 1: Get existing files from current deploy\nlet existingFiles = [];\nif (prep.current_deploy_id) {\n  const res = await httpsRequest({\n    hostname: 'api.netlify.com',\n    path: '/api/v1/deploys/' + prep.current_deploy_id + '/files',\n    method: 'GET',\n    headers: { 'Authorization': 'Bearer ' + apiToken }\n  });\n  if (Array.isArray(res.data)) {\n    existingFiles = res.data;\n  }\n}\n\n// Step 2: Build file digest (existing files + new report)\nconst files = {};\nfor (const file of existingFiles) {\n  files[file.path] = file.sha;\n}\nfiles[prep.new_file_path] = prep.new_file_sha;\n\n// Step 3: Start deploy with file manifest\nconst deployBody = JSON.stringify({ files });\nconst deployRes = await httpsRequest({\n  hostname: 'api.netlify.com',\n  path: '/api/v1/sites/' + prep.site_id + '/deploys',\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer ' + apiToken,\n    'Content-Type': 'application/json',\n    'Content-Length': Buffer.byteLength(deployBody)\n  }\n}, deployBody);\n\nif (deployRes.status !== 200 && deployRes.status !== 201) {\n  throw new Error('Deploy creation failed: ' + JSON.stringify(deployRes.data));\n}\n\nconst deployId = deployRes.data.id;\n\n// Step 4: Upload HTML using the EXACT same bytes used for SHA1\n// Decode from base64 to guarantee byte-for-byte match with SHA1 computation\nconst contentBuffer = Buffer.from(prep.html_content_base64, 'base64');\nconst uploadPath = '/api/v1/deploys/' + deployId + '/files' + prep.new_file_path;\n\nconst uploadRes = await httpsRequest({\n  hostname: 'api.netlify.com',\n  path: uploadPath,\n  method: 'PUT',\n  headers: {\n    'Authorization': 'Bearer ' + apiToken,\n    'Content-Type': 'application/octet-stream',\n    'Content-Length': contentBuffer.length\n  }\n}, contentBuffer);\n\nif (uploadRes.status !== 200 && uploadRes.status !== 201) {\n  throw new Error('File upload failed (' + uploadRes.status + '): ' + JSON.stringify(uploadRes.data));\n}\n\nreturn [{\n  json: {\n    deploy_id: deployId,\n    deploy_ssl_url: deployRes.data.deploy_ssl_url || '',\n    upload_status: uploadRes.status,\n    sha_computed: prep.new_file_sha,\n    bytes_uploaded: contentBuffer.length,\n    report_url: prep.report_url,\n    report_slug: prep.report_slug,\n    first_name: prep.first_name,\n    website_url: prep.website_url,\n    mobile_number: prep.mobile_number,\n    overall_grade: prep.overall_grade,\n    performance_score: prep.performance_score,\n    fully_loaded_seconds: prep.fully_loaded_seconds\n  }\n}];"
+      },
+      "id": "deploy-to-netlify-consolidated-001",
+      "name": "Deploy to Netlify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        0
+      ],
+      "notes": "Consolidated deploy node. Uses Node.js https module directly to ensure SHA1 matches uploaded bytes exactly. Decodes from base64 to guarantee byte-for-byte consistency."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-contact-exists",
+              "leftValue": "={{ $json.contacts }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-contact-found-001",
+      "name": "Contact Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4280,
+        0
+      ],
+      "notes": "Checks if GHL returned a contact. True path \u2192 Update + Note. False path \u2192 Log warning."
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Assemble Report URL').item.json;\nconsole.log('WARNING: No GHL contact found for phone: ' + data.mobile_number);\nconsole.log('Report URL: ' + data.report_url);\nconsole.log('The audit report was deployed but GHL was not updated.');\n\nreturn [{\n  json: {\n    status: 'warning',\n    message: 'No GHL contact found for ' + data.mobile_number,\n    report_url: data.report_url,\n    report_deployed: true,\n    ghl_updated: false\n  }\n}];"
+      },
+      "id": "log-no-contact-warning-001",
+      "name": "Log: No Contact Found",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4504,
+        200
+      ],
+      "notes": "Logs warning when GHL contact lookup fails. Report is still deployed."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gravity Forms Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Start GTmetrix Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start GTmetrix Test": {
+      "main": [
+        [
+          {
+            "node": "Wait 15 Seconds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 15 Seconds": {
+      "main": [
+        [
+          {
+            "node": "Poll GTmetrix Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll GTmetrix Status": {
+      "main": [
+        [
+          {
+            "node": "Test Complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Complete?": {
+      "main": [
+        [
+          {
+            "node": "Extract Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Retry Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Retry Limit": {
+      "main": [
+        [
+          {
+            "node": "Wait and Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait and Retry": {
+      "main": [
+        [
+          {
+            "node": "Poll GTmetrix Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Metrics": {
+      "main": [
+        [
+          {
+            "node": "Fetch Homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: Generate Report": {
+      "main": [
+        [
+          {
+            "node": "Parse Report JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Report JSON": {
+      "main": [
+        [
+          {
+            "node": "Build HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Netlify: Get Current Site",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Netlify: Get Current Site": {
+      "main": [
+        [
+          {
+            "node": "Prepare Deploy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Deploy": {
+      "main": [
+        [
+          {
+            "node": "Deploy to Netlify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Report URL": {
+      "main": [
+        [
+          {
+            "node": "GHL: Find Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GHL: Find Contact": {
+      "main": [
+        [
+          {
+            "node": "Contact Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GHL: Update Contact": {
+      "main": [
+        [
+          {
+            "node": "GHL: Add Audit Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GHL: Add Audit Note": {
+      "main": [
+        [
+          {
+            "node": "Log Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Homepage": {
+      "main": [
+        [
+          {
+            "node": "Build Claude Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Claude Request": {
+      "main": [
+        [
+          {
+            "node": "Claude: Generate Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deploy to Netlify": {
+      "main": [
+        [
+          {
+            "node": "Assemble Report URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Found?": {
+      "main": [
+        [
+          {
+            "node": "GHL: Update Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log: No Contact Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: No Contact Found": {
+      "main": [
+        [
+          {
+            "node": "Log Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9875eb7d-601e-4647-a167-e2a9d89f04bb",
+  "meta": {
+    "instanceId": "f220f53c9dec1d55393672354f95761e39a7eec870ac424b9cd7dd0004877d07"
+  },
+  "id": "N0mDsU6cGjMViA42",
+  "tags": [
+    {
+      "updatedAt": "2026-03-18T08:56:06.963Z",
+      "createdAt": "2026-03-18T08:56:06.963Z",
+      "id": "b6X6YdFFwjI2YDJI",
+      "name": "website-audit"
+    },
+    {
+      "updatedAt": "2026-03-18T08:56:06.849Z",
+      "createdAt": "2026-03-18T08:56:06.849Z",
+      "id": "ulBVpU1B8xSnhTcZ",
+      "name": "automation"
+    },
+    {
+      "updatedAt": "2026-03-19T01:44:03.501Z",
+      "createdAt": "2026-03-19T01:44:03.501Z",
+      "id": "zAhmPwr3WCyUVFHg",
+      "name": "netlify"
+    }
+  ]
+}

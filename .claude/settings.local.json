@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -c gtmetrix-audit-report-template.js)",
+      "Bash(export PATH=\"/usr/local/bin:/opt/homebrew/bin:$PATH\")",
+      "Bash(node --check \"/Users/pointdotmedia/Desktop/GTmetrix Audit Report/gtmetrix-audit-report-template.js\")",
+      "Bash(/usr/local/bin/node --version)",
+      "Bash(/opt/homebrew/bin/node --version)"
+    ]
+  }
+}
